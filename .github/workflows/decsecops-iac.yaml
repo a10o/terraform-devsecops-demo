@@ -1,0 +1,24 @@
+name: DevSecOps IaC
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  verify-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: List files and verify main.tf exists
+        run: |
+          ls -la
+          if [ -f main.tf ]; then
+            echo "main.tf found"
+          else
+            echo "ERROR: main.tf not found in the repository root"
+            exit 1
+          fi
