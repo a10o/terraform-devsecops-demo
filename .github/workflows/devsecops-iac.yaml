@@ -23,7 +23,7 @@ jobs:
             exit 1
           fi
 
-      - name: Stage 1 - IaC Scan with Trivy (Informative)
+      - name: Stage 1 - IaC Scan with Trivy (Blocking)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'config'
