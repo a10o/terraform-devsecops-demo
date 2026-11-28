@@ -22,3 +22,13 @@ jobs:
             echo "ERROR: main.tf not found in the repository root"
             exit 1
           fi
+
+      - name: Stage 1 - IaC Scan with Trivy (Informative)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'config'
+          scan-ref: '.'
+          severity: 'CRITICAL,HIGH,MEDIUM,LOw'
+          ignore-unfixed: true
+          format: table
+          exit-code: '0'
