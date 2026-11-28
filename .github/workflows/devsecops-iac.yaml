@@ -28,7 +28,7 @@ jobs:
         with:
           scan-type: 'config'
           scan-ref: '.'
-          severity: 'CRITICAL,HIGH,MEDIUM,LOw'
+          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
           ignore-unfixed: true
           format: table
           exit-code: '0'
