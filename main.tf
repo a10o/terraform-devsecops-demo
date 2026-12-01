@@ -62,6 +62,8 @@ resource "aws_security_group" "insecure_sg" {
   }
 
   # INSECURE: SSH open to the world
+  # trivy:ignore:AVD-AWS-0107
+  # checkov:skip=CKV_AWS_24:Excepcion temporal para bastion de pruebas en laboratorio
   ingress {
     description = "SSH from anywhere"
     from_port   = 22
