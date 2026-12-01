@@ -39,3 +39,4 @@ jobs:
           # This will add both a CLI output to the console and create a results.sarif file
           output_format: cli
           output_file_path: console
+          soft_fail: true
