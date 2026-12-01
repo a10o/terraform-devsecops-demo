@@ -1,8 +1,9 @@
-# =============================================================================
-# main.tf - HARDENED INFRASTRUCTURE (security findings remediated)
-# Findings addressed: AWS-0107, AWS-0104, AWS-0028, AWS-0131, AWS-0026,
-# AWS-0027, AWS-0086, AWS-0087, AWS-0091, AWS-0093, AWS-0132
-# =============================================================================
+###############################################################################
+# WARNING: INTENTIONALLY INSECURE INFRASTRUCTURE
+# This configuration is meant ONLY for labs, security training, and testing
+# IaC scanners (tfsec, Checkov, Trivy, etc.). Never deploy it to production
+# or to an account that holds real data.
+###############################################################################
 
 terraform {
   required_version = ">= 1.3.0"
@@ -12,97 +13,69 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
-    random = {
-      source  = "hashicorp/random"
-      version = "~> 3.5"
-    }
   }
 }
 
-variable "aws_region" {
-  description = "AWS region"
-  type        = string
-  default     = "us-east-1"
-}
-
-variable "allowed_ingress_cidrs" {
-  description = "Authorized IP ranges for SSH and HTTPS (replace with your corporate IP/VPN range)"
-  type        = list(string)
-  default     = ["10.0.0.0/8"]
-}
-
 provider "aws" {
-  region = var.aws_region
+  region = "us-east-1"
 }
 
 # -----------------------------------------------------------------------------
-# Data: default VPC and Amazon Linux 2023 AMI
+# Data sources
 # -----------------------------------------------------------------------------
+
+# Used to build a globally unique bucket name
+data "aws_caller_identity" "current" {}
+
+# Default VPC where the instance and security group will live
 data "aws_vpc" "default" {
   default = true
 }
 
+# Latest Amazon Linux 2023 AMI
 data "aws_ami" "amazon_linux" {
   most_recent = true
   owners      = ["amazon"]
 
   filter {
     name   = "name"
-    values = ["al2023-ami-2023*-x86_64"]
-  }
-
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
+    values = ["al2023-ami-*-x86_64"]
   }
 }
 
 # -----------------------------------------------------------------------------
-# KMS: customer-managed key (CMK) used for EBS and S3 encryption
-# -----------------------------------------------------------------------------
-resource "aws_kms_key" "main" {
-  description             = "CMK for EBS and S3 encryption"
-  enable_key_rotation     = true
-  deletion_window_in_days = 7
-
-  tags = {
-    Name = "lab-main-kms-key"
-  }
-}
-
-# -----------------------------------------------------------------------------
-# Security Group: ingress restricted to specific IP ranges (AWS-0107) and
-# egress limited to HTTPS toward the VPC range only (AWS-0104)
+# Security Group
+# INSECURE: HTTPS (443) and SSH (22) open to the entire internet
 # -----------------------------------------------------------------------------
 resource "aws_security_group" "insecure_sg" {
   name        = "insecure-lab-sg"
-  description = "Lab SG: HTTPS and SSH only from authorized ranges"
+  description = "Intentionally insecure security group for lab use"
   vpc_id      = data.aws_vpc.default.id
 
+  # INSECURE: HTTPS open to the world
   ingress {
-    description = "HTTPS from authorized ranges"
+    description = "HTTPS from anywhere"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
-    cidr_blocks = var.allowed_ingress_cidrs
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
+  # INSECURE: SSH open to the world
   ingress {
-    description = "SSH from authorized ranges"
+    description = "SSH from anywhere"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = var.allowed_ingress_cidrs
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
-  # Egress only over HTTPS (443) toward the VPC CIDR (e.g., VPC endpoints).
-  # Add more specific rules here for any other required destinations.
   egress {
-    description = "Outbound HTTPS to the VPC only"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = [data.aws_vpc.default.cidr_block]
+    description = "Allow all outbound traffic"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
   tags = {
@@ -111,30 +84,28 @@ resource "aws_security_group" "insecure_sg" {
 }
 
 # -----------------------------------------------------------------------------
-# EC2: IMDSv2 required (AWS-0028), encrypted root volume (AWS-0131)
+# EC2 Instance
 # -----------------------------------------------------------------------------
 resource "aws_instance" "insecure_ec2" {
-  ami           = data.aws_ami.amazon_linux.id
-  instance_type = "t3.micro"
+  ami                    = data.aws_ami.amazon_linux.id
+  instance_type          = "t3.micro"
+  vpc_security_group_ids = [aws_security_group.insecure_sg.id] # Associated with the SG above
 
-  # Security Group associated with the instance
-  vpc_security_group_ids = [aws_security_group.insecure_sg.id]
-
-  # IMDSv2 required (mitigates SSRF attacks)
-  metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required"
-  }
-
-  # No protection against accidental termination or stop
+  # INSECURE: No protection against accidental termination or stop
   disable_api_termination = false
   disable_api_stop        = false
 
-  # Encrypted root volume
+  # INSECURE: IMDSv1 allowed (session tokens are optional)
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "optional"
+  }
+
+  # INSECURE: Unencrypted root EBS volume
   root_block_device {
     volume_size = 8
     volume_type = "gp3"
-    encrypted   = true
+    encrypted   = false
   }
 
   tags = {
@@ -142,66 +113,46 @@ resource "aws_instance" "insecure_ec2" {
   }
 }
 
-# Additional EBS volume encrypted with the customer-managed KMS key
-# (AWS-0026 and AWS-0027)
-resource "aws_ebs_volume" "insecure_volume" {
+# INSECURE: Additional unencrypted EBS volume
+resource "aws_ebs_volume" "insecure_data" {
   availability_zone = aws_instance.insecure_ec2.availability_zone
-  size              = 8
+  size              = 10
   type              = "gp3"
-  encrypted         = true
-  kms_key_id        = aws_kms_key.main.arn
+  encrypted         = false
 
   tags = {
-    Name = "insecure-lab-ebs"
+    Name = "insecure-lab-data-volume"
   }
 }
 
-resource "aws_volume_attachment" "insecure_attachment" {
+resource "aws_volume_attachment" "insecure_data_attachment" {
   device_name = "/dev/sdf"
-  volume_id   = aws_ebs_volume.insecure_volume.id
+  volume_id   = aws_ebs_volume.insecure_data.id
   instance_id = aws_instance.insecure_ec2.id
 }
 
 # -----------------------------------------------------------------------------
-# S3: public access blocked (AWS-0086/0087/0091/0093) and KMS encryption
-# (AWS-0132). Versioning remains disabled and no logging is configured.
+# S3 Bucket
 # -----------------------------------------------------------------------------
-resource "random_id" "bucket_suffix" {
-  byte_length = 4
-}
-
 resource "aws_s3_bucket" "insecure_bucket" {
-  bucket = "insecure-lab-bucket-${random_id.bucket_suffix.hex}"
+  bucket = "insecure-lab-bucket-${data.aws_caller_identity.current.account_id}"
 
   tags = {
     Name = "insecure-lab-bucket"
   }
 }
 
-# Public access blocked
+# INSECURE: Public access is NOT blocked
 resource "aws_s3_bucket_public_access_block" "insecure_bucket" {
   bucket = aws_s3_bucket.insecure_bucket.id
 
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
+  block_public_acls       = false
+  block_public_policy     = false
+  ignore_public_acls      = false
+  restrict_public_buckets = false
 }
 
-# Encryption at rest with the customer-managed KMS key
-resource "aws_s3_bucket_server_side_encryption_configuration" "insecure_bucket" {
-  bucket = aws_s3_bucket.insecure_bucket.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm     = "aws:kms"
-      kms_master_key_id = aws_kms_key.main.arn
-    }
-    bucket_key_enabled = true
-  }
-}
-
-# Versioning disabled
+# INSECURE: Versioning disabled
 resource "aws_s3_bucket_versioning" "insecure_bucket" {
   bucket = aws_s3_bucket.insecure_bucket.id
 
@@ -210,21 +161,8 @@ resource "aws_s3_bucket_versioning" "insecure_bucket" {
   }
 }
 
-# Note: the public-read bucket policy was removed because it conflicts with
-# block_public_policy = true (AWS would reject it).
-# Logging: aws_s3_bucket_logging is not defined, so logging stays disabled.
-
-# -----------------------------------------------------------------------------
-# Outputs
-# -----------------------------------------------------------------------------
-output "ec2_public_ip" {
-  value = aws_instance.insecure_ec2.public_ip
-}
-
-output "security_group_id" {
-  value = aws_security_group.insecure_sg.id
-}
-
-output "bucket_name" {
-  value = aws_s3_bucket.insecure_bucket.id
-}
+# INSECURE: No aws_s3_bucket_server_side_encryption_configuration resource
+#           (no explicit encryption at rest).
+# INSECURE: No aws_s3_bucket_logging resource (access logging disabled).
+# INSECURE: No bucket policy enforcing aws:SecureTransport
+#           (plain HTTP requests are not denied, so no encryption in transit).
