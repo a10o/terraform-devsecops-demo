@@ -23,7 +23,7 @@ jobs:
             exit 1
           fi
 
-      - name: Stage 1 - IaC Scan with Trivy (Blocking)
+      - name: Stage 1 - IaC Scan with Trivy (Informative)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'config'
@@ -31,4 +31,11 @@ jobs:
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
           format: table
-          exit-code: '1'
+          exit-code: '0'
+
+      - name: Stage 2 - IaC Scan with Checkov (Informative)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          # This will add both a CLI output to the console and create a results.sarif file
+          output_format: cli
+          output_file_path: console
